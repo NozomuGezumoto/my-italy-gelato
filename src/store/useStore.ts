@@ -1,391 +1,360 @@
 // ============================================
-// My Sushi - State Management
-// Using Zustand with AsyncStorage persistence
+// My Italy Gelato - State Management
+// 行ったことがある = チェックのみ
 // ============================================
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export interface VisitedShop {
-  id: string;          // OSM ID
-  visitedAt: string;   // ISO date string
-  note?: string;       // Optional memo
-  rating?: number;     // 1-5 stars (optional)
+export type GelatoPinType = 'gelateria' | 'artisan' | 'historic';
+
+export interface TriedGelateria {
+  id: string;
+  triedAt: string;
 }
 
-export interface WantToGoShop {
-  id: string;          // OSM ID
-  addedAt: string;     // ISO date string
-  note?: string;       // Optional memo
-  priority?: number;   // 1-3 priority (optional)
+export interface GelatoMemo {
+  id: string;
+  note: string;
+  rating?: number;
+  photos?: string[];
+  updatedAt: string;
 }
 
-export interface ShopMemo {
-  id: string;          // OSM ID
-  note: string;        // User memo
-  rating?: number;     // 1-5 stars
-  photos?: string[];   // Array of photo URIs (max 4)
-  updatedAt: string;   // ISO date string
-}
-
-export interface CustomShop {
-  id: string;          // Custom ID (custom-{timestamp})
+export interface CustomGelateria {
+  id: string;
   name: string;
-  type: 'restaurant' | 'fast_food' | 'seafood';
+  type: GelatoPinType;
   lat: number;
   lng: number;
   address?: string;
   createdAt: string;
 }
 
-export type FilterMode = 'all' | 'wantToGo' | 'visited';
+// Legacy bakery types (for BakeryMap/BakeryDetail/AddBakeryModal)
+export type BakeryPinType = 'boulangerie' | 'patisserie' | 'artisan';
+export interface TriedBakery { id: string; triedAt: string; }
+export interface BakeryMemo { id: string; note: string; rating?: number; photos?: string[]; updatedAt: string; }
+export interface CustomBakery {
+  id: string; name: string; type: BakeryPinType; lat: number; lng: number; address?: string; createdAt: string;
+}
+
+export type FilterMode = 'all' | 'tried' | 'wantToGo';
 export type DistanceFilter = 'none' | '500m' | '1km' | '3km';
-export type PrefectureFilter = string; // '' means all prefectures
+export type RegionFilter = string;
 
 interface StoreState {
-  // Data
-  visitedShops: VisitedShop[];
-  wantToGoShops: WantToGoShop[];
-  shopMemos: ShopMemo[];
-  customShops: CustomShop[];
-  excludedShops: string[]; // Array of excluded shop IDs
-  
-  // UI State
+  triedGelaterias: TriedGelateria[];
+  wantToGoGelaterias: string[];
+  gelatoMemos: GelatoMemo[];
+  customGelaterias: CustomGelateria[];
+  excludedGelaterias: string[];
+
+  triedBakeries: TriedBakery[];
+  wantToGoBakeries: string[];
+  bakeryMemos: BakeryMemo[];
+  customBakeries: CustomBakery[];
+  excludedBakeries: string[];
+
   filterMode: FilterMode;
   distanceFilter: DistanceFilter;
-  prefectureFilter: PrefectureFilter;
-  excludeKaiten: boolean;
+  regionFilter: RegionFilter;
   hideExcluded: boolean;
-  
-  // Filter Actions
+
   setFilterMode: (mode: FilterMode) => void;
   setDistanceFilter: (filter: DistanceFilter) => void;
-  setPrefectureFilter: (filter: PrefectureFilter) => void;
-  setExcludeKaiten: (value: boolean) => void;
+  setRegionFilter: (filter: RegionFilter) => void;
   setHideExcluded: (value: boolean) => void;
-  
-  // Exclude Actions
-  excludeShop: (id: string) => void;
-  unexcludeShop: (id: string) => void;
+
+  excludeGelateria: (id: string) => void;
+  unexcludeGelateria: (id: string) => void;
   clearAllExcluded: () => void;
   isExcluded: (id: string) => boolean;
-  
-  // Visited Actions
-  markAsVisited: (id: string, note?: string, rating?: number) => void;
-  unmarkAsVisited: (id: string) => void;
-  isVisited: (id: string) => boolean;
-  getVisitedShop: (id: string) => VisitedShop | undefined;
-  updateVisitedShop: (id: string, updates: Partial<VisitedShop>) => void;
-  getVisitedCount: () => number;
-  
-  // Want to Go Actions
-  addToWantToGo: (id: string, note?: string) => void;
+
+  markAsTried: (id: string) => void;
+  unmarkAsTried: (id: string) => void;
+  isTried: (id: string) => boolean;
+  getTriedCount: () => number;
+
+  addToWantToGo: (id: string) => void;
   removeFromWantToGo: (id: string) => void;
   isWantToGo: (id: string) => boolean;
-  getWantToGoShop: (id: string) => WantToGoShop | undefined;
   getWantToGoCount: () => number;
-  
-  // Move from want-to-go to visited
-  moveToVisited: (id: string) => void;
-  
-  // Memo Actions
-  setShopMemo: (id: string, note: string, rating?: number) => void;
-  getShopMemo: (id: string) => ShopMemo | undefined;
-  deleteShopMemo: (id: string) => void;
-  
-  // Photo Actions
-  addShopPhoto: (id: string, photoUri: string) => void;
-  removeShopPhoto: (id: string, photoUri: string) => void;
-  getShopPhotos: (id: string) => string[];
-  
-  // Custom Shop Actions
-  addCustomShop: (shop: Omit<CustomShop, 'id' | 'createdAt'>) => string;
-  updateCustomShop: (id: string, updates: Partial<CustomShop>) => void;
-  deleteCustomShop: (id: string) => void;
-  getCustomShops: () => CustomShop[];
-  isCustomShop: (id: string) => boolean;
+
+  setGelatoMemo: (id: string, note: string, rating?: number) => void;
+  getGelatoMemo: (id: string) => GelatoMemo | undefined;
+  deleteGelatoMemo: (id: string) => void;
+
+  addGelatoPhoto: (id: string, photoUri: string) => void;
+  removeGelatoPhoto: (id: string, photoUri: string) => void;
+  getGelatoPhotos: (id: string) => string[];
+
+  addCustomGelateria: (gelateria: Omit<CustomGelateria, 'id' | 'createdAt'>) => string;
+  updateCustomGelateria: (id: string, updates: Partial<CustomGelateria>) => void;
+  deleteCustomGelateria: (id: string) => void;
+  getCustomGelaterias: () => CustomGelateria[];
+  isCustomGelateria: (id: string) => boolean;
+
+  excludeBakery: (id: string) => void;
+  unexcludeBakery: (id: string) => void;
+  isExcludedBakery: (id: string) => boolean;
+  markAsTriedBakery: (id: string) => void;
+  unmarkAsTriedBakery: (id: string) => void;
+  isTriedBakery: (id: string) => boolean;
+  addToWantToGoBakery: (id: string) => void;
+  removeFromWantToGoBakery: (id: string) => void;
+  isWantToGoBakery: (id: string) => boolean;
+  setBakeryMemo: (id: string, note: string, rating?: number) => void;
+  getBakeryMemo: (id: string) => BakeryMemo | undefined;
+  addBakeryPhoto: (id: string, photoUri: string) => void;
+  removeBakeryPhoto: (id: string, photoUri: string) => void;
+  getBakeryPhotos: (id: string) => string[];
+  addCustomBakery: (bakery: Omit<CustomBakery, 'id' | 'createdAt'>) => string;
+  deleteCustomBakery: (id: string) => void;
+  clearAllExcludedBakery: () => void;
 }
 
 export const useStore = create<StoreState>()(
   persist(
     (set, get) => ({
-      // Initial state
-      visitedShops: [],
-      wantToGoShops: [],
-      shopMemos: [],
-      customShops: [],
-      excludedShops: [],
+      triedGelaterias: [],
+      wantToGoGelaterias: [],
+      gelatoMemos: [],
+      customGelaterias: [],
+      excludedGelaterias: [],
+      triedBakeries: [],
+      wantToGoBakeries: [],
+      bakeryMemos: [],
+      customBakeries: [],
+      excludedBakeries: [],
       filterMode: 'all',
       distanceFilter: 'none',
-      prefectureFilter: '',
-      excludeKaiten: false,
+      regionFilter: '',
       hideExcluded: false,
-      
-      // Filter Actions
-      setFilterMode: (mode) => {
-        set({ filterMode: mode });
-      },
-      
-      setDistanceFilter: (filter) => {
-        set({ distanceFilter: filter });
-      },
-      
-      setPrefectureFilter: (filter) => {
-        set({ prefectureFilter: filter });
-      },
-      
-      setExcludeKaiten: (value) => {
-        set({ excludeKaiten: value });
-      },
-      
-      setHideExcluded: (value) => {
-        set({ hideExcluded: value });
-      },
-      
-      // ============================================
-      // Exclude Actions
-      // ============================================
-      
-      excludeShop: (id) => {
+
+      setFilterMode: (mode) => set({ filterMode: mode }),
+      setDistanceFilter: (filter) => set({ distanceFilter: filter }),
+      setRegionFilter: (filter) => set({ regionFilter: filter }),
+      setHideExcluded: (value) => set({ hideExcluded: value }),
+
+      excludeGelateria: (id) => {
         set((state) => {
-          if (state.excludedShops.includes(id)) return state;
-          return { excludedShops: [...state.excludedShops, id] };
+          if (state.excludedGelaterias.includes(id)) return state;
+          return { excludedGelaterias: [...state.excludedGelaterias, id] };
         });
       },
-      
-      unexcludeShop: (id) => {
+      unexcludeGelateria: (id) => {
         set((state) => ({
-          excludedShops: state.excludedShops.filter((s) => s !== id),
+          excludedGelaterias: state.excludedGelaterias.filter((s) => s !== id),
         }));
       },
-      
-      clearAllExcluded: () => {
-        set({ excludedShops: [] });
-      },
-      
-      isExcluded: (id) => {
-        return get().excludedShops.includes(id);
-      },
-      
-      // ============================================
-      // Visited Actions
-      // ============================================
-      
-      markAsVisited: (id, note, rating) => {
-        const existing = get().visitedShops.find((v) => v.id === id);
-        if (existing) return;
-        
-        const newVisit: VisitedShop = {
-          id,
-          visitedAt: new Date().toISOString(),
-          note,
-          rating,
-        };
-        
+      clearAllExcluded: () => set({ excludedGelaterias: [] }),
+      isExcluded: (id) => get().excludedGelaterias.includes(id),
+
+      markAsTried: (id) => {
+        if (get().triedGelaterias.some((t) => t.id === id)) return;
         set((state) => ({
-          visitedShops: [...state.visitedShops, newVisit],
-          // Remove from want-to-go if exists
-          wantToGoShops: state.wantToGoShops.filter((w) => w.id !== id),
+          triedGelaterias: [...state.triedGelaterias, { id, triedAt: new Date().toISOString() }],
         }));
       },
-      
-      unmarkAsVisited: (id) => {
+      unmarkAsTried: (id) => {
         set((state) => ({
-          visitedShops: state.visitedShops.filter((v) => v.id !== id),
+          triedGelaterias: state.triedGelaterias.filter((t) => t.id !== id),
         }));
       },
-      
-      isVisited: (id) => {
-        return get().visitedShops.some((v) => v.id === id);
+      isTried: (id) => get().triedGelaterias.some((t) => t.id === id),
+      getTriedCount: () => get().triedGelaterias.length,
+
+      addToWantToGo: (id) => {
+        if (get().wantToGoGelaterias.includes(id)) return;
+        set((state) => ({ wantToGoGelaterias: [...state.wantToGoGelaterias, id] }));
       },
-      
-      getVisitedShop: (id) => {
-        return get().visitedShops.find((v) => v.id === id);
-      },
-      
-      updateVisitedShop: (id, updates) => {
-        set((state) => ({
-          visitedShops: state.visitedShops.map((v) =>
-            v.id === id ? { ...v, ...updates } : v
-          ),
-        }));
-      },
-      
-      getVisitedCount: () => {
-        return get().visitedShops.length;
-      },
-      
-      // ============================================
-      // Want to Go Actions
-      // ============================================
-      
-      addToWantToGo: (id, note) => {
-        const existing = get().wantToGoShops.find((w) => w.id === id);
-        if (existing) return;
-        
-        // Don't add if already visited
-        if (get().isVisited(id)) return;
-        
-        const newWant: WantToGoShop = {
-          id,
-          addedAt: new Date().toISOString(),
-          note,
-        };
-        
-        set((state) => ({
-          wantToGoShops: [...state.wantToGoShops, newWant],
-        }));
-      },
-      
       removeFromWantToGo: (id) => {
         set((state) => ({
-          wantToGoShops: state.wantToGoShops.filter((w) => w.id !== id),
+          wantToGoGelaterias: state.wantToGoGelaterias.filter((x) => x !== id),
         }));
       },
-      
-      isWantToGo: (id) => {
-        return get().wantToGoShops.some((w) => w.id === id);
-      },
-      
-      getWantToGoShop: (id) => {
-        return get().wantToGoShops.find((w) => w.id === id);
-      },
-      
-      getWantToGoCount: () => {
-        return get().wantToGoShops.length;
-      },
-      
-      // Move from want-to-go to visited
-      moveToVisited: (id) => {
-        const wantToGo = get().getWantToGoShop(id);
-        get().markAsVisited(id, wantToGo?.note);
-      },
-      
-      // ============================================
-      // Memo Actions
-      // ============================================
-      
-      setShopMemo: (id, note, rating) => {
+      isWantToGo: (id) => get().wantToGoGelaterias.includes(id),
+      getWantToGoCount: () => get().wantToGoGelaterias.length,
+
+      setGelatoMemo: (id, note, rating) => {
         set((state) => {
-          const existing = state.shopMemos.find((m) => m.id === id);
+          const existing = state.gelatoMemos.find((m) => m.id === id);
           if (existing) {
             return {
-              shopMemos: state.shopMemos.map((m) =>
-                m.id === id 
-                  ? { ...m, note, rating, updatedAt: new Date().toISOString() }
-                  : m
+              gelatoMemos: state.gelatoMemos.map((m) =>
+                m.id === id ? { ...m, note, rating, updatedAt: new Date().toISOString() } : m
               ),
             };
           }
           return {
-            shopMemos: [
-              ...state.shopMemos,
-              { id, note, rating, updatedAt: new Date().toISOString() },
-            ],
+            gelatoMemos: [...state.gelatoMemos, { id, note, rating, updatedAt: new Date().toISOString() }],
           };
         });
       },
-      
-      getShopMemo: (id) => {
-        return get().shopMemos.find((m) => m.id === id);
-      },
-      
-      deleteShopMemo: (id) => {
+      getGelatoMemo: (id) => get().gelatoMemos.find((m) => m.id === id),
+      deleteGelatoMemo: (id) => {
         set((state) => ({
-          shopMemos: state.shopMemos.filter((m) => m.id !== id),
+          gelatoMemos: state.gelatoMemos.filter((m) => m.id !== id),
         }));
       },
-      
-      // ============================================
-      // Photo Actions
-      // ============================================
-      
-      addShopPhoto: (id, photoUri) => {
+
+      addGelatoPhoto: (id, photoUri) => {
         set((state) => {
-          const existing = state.shopMemos.find((m) => m.id === id);
+          const existing = state.gelatoMemos.find((m) => m.id === id);
+          const photos = existing?.photos || [];
+          if (photos.length >= 4) return state;
           if (existing) {
-            const photos = existing.photos || [];
-            if (photos.length >= 4) return state; // Max 4 photos
             return {
-              shopMemos: state.shopMemos.map((m) =>
-                m.id === id
-                  ? { ...m, photos: [...photos, photoUri], updatedAt: new Date().toISOString() }
-                  : m
+              gelatoMemos: state.gelatoMemos.map((m) =>
+                m.id === id ? { ...m, photos: [...photos, photoUri], updatedAt: new Date().toISOString() } : m
               ),
             };
           }
-          // Create new memo with photo
           return {
-            shopMemos: [
-              ...state.shopMemos,
-              { id, note: '', photos: [photoUri], updatedAt: new Date().toISOString() },
-            ],
+            gelatoMemos: [...state.gelatoMemos, { id, note: '', photos: [photoUri], updatedAt: new Date().toISOString() }],
           };
         });
       },
-      
-      removeShopPhoto: (id, photoUri) => {
+      removeGelatoPhoto: (id, photoUri) => {
         set((state) => ({
-          shopMemos: state.shopMemos.map((m) =>
-            m.id === id
-              ? { ...m, photos: (m.photos || []).filter((p) => p !== photoUri), updatedAt: new Date().toISOString() }
-              : m
+          gelatoMemos: state.gelatoMemos.map((m) =>
+            m.id === id ? { ...m, photos: (m.photos || []).filter((p) => p !== photoUri), updatedAt: new Date().toISOString() } : m
           ),
         }));
       },
-      
-      getShopPhotos: (id) => {
-        const memo = get().shopMemos.find((m) => m.id === id);
+      getGelatoPhotos: (id) => {
+        const memo = get().gelatoMemos.find((m) => m.id === id);
         return memo?.photos || [];
       },
-      
-      // ============================================
-      // Custom Shop Actions
-      // ============================================
-      
-      addCustomShop: (shop) => {
+
+      addCustomGelateria: (gelateria) => {
         const id = `custom-${Date.now()}`;
         set((state) => ({
-          customShops: [
-            ...state.customShops,
-            { ...shop, id, createdAt: new Date().toISOString() },
-          ],
+          customGelaterias: [...state.customGelaterias, { ...gelateria, id, createdAt: new Date().toISOString() }],
         }));
         return id;
       },
-      
-      updateCustomShop: (id, updates) => {
+      updateCustomGelateria: (id, updates) => {
         set((state) => ({
-          customShops: state.customShops.map((s) =>
-            s.id === id ? { ...s, ...updates } : s
+          customGelaterias: state.customGelaterias.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+        }));
+      },
+      deleteCustomGelateria: (id) => {
+        set((state) => ({
+          customGelaterias: state.customGelaterias.filter((s) => s.id !== id),
+          triedGelaterias: state.triedGelaterias.filter((t) => t.id !== id),
+          wantToGoGelaterias: state.wantToGoGelaterias.filter((x) => x !== id),
+          gelatoMemos: state.gelatoMemos.filter((m) => m.id !== id),
+        }));
+      },
+      getCustomGelaterias: () => get().customGelaterias,
+      isCustomGelateria: (id) => id.startsWith('custom-'),
+
+      excludeBakery: (id) => {
+        set((state) => {
+          if (state.excludedBakeries.includes(id)) return state;
+          return { excludedBakeries: [...state.excludedBakeries, id] };
+        });
+      },
+      unexcludeBakery: (id) => {
+        set((state) => ({ excludedBakeries: state.excludedBakeries.filter((s) => s !== id) }));
+      },
+      clearAllExcludedBakery: () => set({ excludedBakeries: [] }),
+      isExcludedBakery: (id) => get().excludedBakeries.includes(id),
+      markAsTriedBakery: (id) => {
+        if (get().triedBakeries.some((t: TriedBakery) => t.id === id)) return;
+        set((state) => ({
+          triedBakeries: [...state.triedBakeries, { id, triedAt: new Date().toISOString() }],
+        }));
+      },
+      unmarkAsTriedBakery: (id) => {
+        set((state) => ({ triedBakeries: state.triedBakeries.filter((t: TriedBakery) => t.id !== id) }));
+      },
+      isTriedBakery: (id) => get().triedBakeries.some((t: TriedBakery) => t.id === id),
+      addToWantToGoBakery: (id) => {
+        if (get().wantToGoBakeries.includes(id)) return;
+        set((state) => ({ wantToGoBakeries: [...state.wantToGoBakeries, id] }));
+      },
+      removeFromWantToGoBakery: (id) => {
+        set((state) => ({ wantToGoBakeries: state.wantToGoBakeries.filter((x) => x !== id) }));
+      },
+      isWantToGoBakery: (id) => get().wantToGoBakeries.includes(id),
+      setBakeryMemo: (id, note, rating) => {
+        set((state) => {
+          const existing = state.bakeryMemos.find((m) => m.id === id);
+          if (existing) {
+            return {
+              bakeryMemos: state.bakeryMemos.map((m) =>
+                m.id === id ? { ...m, note, rating, updatedAt: new Date().toISOString() } : m
+              ),
+            };
+          }
+          return {
+            bakeryMemos: [...state.bakeryMemos, { id, note, rating, updatedAt: new Date().toISOString() }],
+          };
+        });
+      },
+      getBakeryMemo: (id) => get().bakeryMemos.find((m) => m.id === id),
+      addBakeryPhoto: (id, photoUri) => {
+        set((state) => {
+          const existing = state.bakeryMemos.find((m) => m.id === id);
+          const photos = existing?.photos || [];
+          if (photos.length >= 4) return state;
+          if (existing) {
+            return {
+              bakeryMemos: state.bakeryMemos.map((m) =>
+                m.id === id ? { ...m, photos: [...photos, photoUri], updatedAt: new Date().toISOString() } : m
+              ),
+            };
+          }
+          return {
+            bakeryMemos: [...state.bakeryMemos, { id, note: '', photos: [photoUri], updatedAt: new Date().toISOString() }],
+          };
+        });
+      },
+      removeBakeryPhoto: (id, photoUri) => {
+        set((state) => ({
+          bakeryMemos: state.bakeryMemos.map((m) =>
+            m.id === id ? { ...m, photos: (m.photos || []).filter((p) => p !== photoUri), updatedAt: new Date().toISOString() } : m
           ),
         }));
       },
-      
-      deleteCustomShop: (id) => {
+      getBakeryPhotos: (id) => {
+        const memo = get().bakeryMemos.find((m) => m.id === id);
+        return memo?.photos || [];
+      },
+      addCustomBakery: (bakery) => {
+        const id = `custom-${Date.now()}`;
         set((state) => ({
-          customShops: state.customShops.filter((s) => s.id !== id),
-          // Also remove related data
-          visitedShops: state.visitedShops.filter((v) => v.id !== id),
-          wantToGoShops: state.wantToGoShops.filter((w) => w.id !== id),
-          shopMemos: state.shopMemos.filter((m) => m.id !== id),
+          customBakeries: [...state.customBakeries, { ...bakery, id, createdAt: new Date().toISOString() }],
+        }));
+        return id;
+      },
+      deleteCustomBakery: (id) => {
+        set((state) => ({
+          customBakeries: state.customBakeries.filter((s) => s.id !== id),
+          triedBakeries: state.triedBakeries.filter((t: TriedBakery) => t.id !== id),
+          wantToGoBakeries: state.wantToGoBakeries.filter((x) => x !== id),
+          bakeryMemos: state.bakeryMemos.filter((m) => m.id !== id),
         }));
       },
-      
-      getCustomShops: () => get().customShops,
-      
-      isCustomShop: (id) => id.startsWith('custom-'),
     }),
     {
-      name: 'my-sushi-storage',
+      name: 'my-italy-gelato-storage',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
-        visitedShops: state.visitedShops,
-        wantToGoShops: state.wantToGoShops,
-        shopMemos: state.shopMemos,
-        customShops: state.customShops,
-        excludedShops: state.excludedShops,
+        triedGelaterias: state.triedGelaterias,
+        wantToGoGelaterias: state.wantToGoGelaterias,
+        gelatoMemos: state.gelatoMemos,
+        customGelaterias: state.customGelaterias,
+        excludedGelaterias: state.excludedGelaterias,
+        triedBakeries: state.triedBakeries,
+        wantToGoBakeries: state.wantToGoBakeries,
+        bakeryMemos: state.bakeryMemos,
+        customBakeries: state.customBakeries,
+        excludedBakeries: state.excludedBakeries,
       }),
     }
   )
