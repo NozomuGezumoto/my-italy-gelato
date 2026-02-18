@@ -26,3 +26,5 @@ Thumbs.db
 
 expo-env.d.ts
 # @end expo-clinode_modules/
+
+node_modules/
